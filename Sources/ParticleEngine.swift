@@ -59,6 +59,7 @@ final class ParticleEngine {
     private let maxLetters = 140
     private var fontCache: [Int: NSFont] = [:]
     private var recentKeyTimes: [CFTimeInterval] = []
+    private lazy var terminalFontConfig: (name: String, baseSize: CGFloat, baseLineHeight: CGFloat) = loadTerminalFontConfig()
 
     var isEmpty: Bool {
         letters.isEmpty
@@ -246,8 +247,6 @@ final class ParticleEngine {
                 let p = min(1.0, l.phaseAge / l.sinkDuration)
                 alpha = max(0, 1.0 - p)
             }
-            // Brief pop scale at launch (1.55 -> 1.0 over first 0.12s)
-            let pop: CGFloat = l.age < 0.12 ? (1.55 - 0.55 * (l.age / 0.12)) : 1.0
             let font = cachedFont(size: l.fontSize)
 
             context.saveGState()
@@ -258,7 +257,6 @@ final class ParticleEngine {
             }
             context.translateBy(x: l.x, y: l.y)
             context.rotate(by: l.angle)
-            context.scaleBy(x: pop, y: pop)
 
             let shadow = NSShadow()
             shadow.shadowColor = NSColor.black.withAlphaComponent(0.75 * alpha)
@@ -297,7 +295,7 @@ final class ParticleEngine {
             vy: vy,
             angle: CGFloat.random(in: -0.25...0.25),
             spin: CGFloat.random(in: -6.0...6.0) * speedBoost,
-            fontSize: max(14, lineHeight * 0.95),
+            fontSize: resolveFontSize(forLineHeight: lineHeight),
             age: 0,
             phase: .airborne,
             phaseAge: 0,
@@ -311,12 +309,46 @@ final class ParticleEngine {
         ))
     }
 
+    private func loadTerminalFontConfig() -> (name: String, baseSize: CGFloat, baseLineHeight: CGFloat) {
+        var fontName = "MesloLGLNFM-Regular"
+        var fontSize: CGFloat = 12.0
+
+        if let itermDefaults = UserDefaults(suiteName: "com.googlecode.iterm2"),
+           let bookmarks = itermDefaults.array(forKey: "New Bookmarks") as? [[String: Any]] {
+            let defaultGuid = itermDefaults.string(forKey: "Default Bookmark Guid")
+            let profile = bookmarks.first(where: { ($0["Guid"] as? String) == defaultGuid }) ?? bookmarks.first
+            if let rawFont = profile?["Normal Font"] as? String {
+                let parts = rawFont.split(separator: " ")
+                if parts.count >= 2, let parsedSize = Double(parts.last!) {
+                    fontSize = CGFloat(parsedSize)
+                    fontName = parts.dropLast().joined(separator: " ")
+                }
+            }
+        }
+
+        let probe = NSFont(name: fontName, size: fontSize)
+            ?? NSFont(name: "Menlo-Regular", size: fontSize)
+            ?? NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let lineH = max(1, (probe.ascender - probe.descender + probe.leading).rounded())
+        return (fontName, fontSize, lineH)
+    }
+
+    private func resolveFontSize(forLineHeight lineHeight: CGFloat) -> CGFloat {
+        let cfg = terminalFontConfig
+        if abs(lineHeight - cfg.baseLineHeight) <= 1.5 {
+            return cfg.baseSize
+        }
+        let scaled = cfg.baseSize * (lineHeight / cfg.baseLineHeight)
+        return max(9, (scaled * 2).rounded() / 2)
+    }
+
     private func cachedFont(size: CGFloat) -> NSFont {
-        let key = Int(size.rounded())
+        let key = Int((size * 2).rounded())
         if let f = fontCache[key] { return f }
-        let f = NSFont(name: "MesloLGLNFM-Regular", size: CGFloat(key))
-            ?? NSFont(name: "Menlo-Bold", size: CGFloat(key))
-            ?? NSFont.monospacedSystemFont(ofSize: CGFloat(key), weight: .bold)
+        let pt = CGFloat(key) / 2.0
+        let f = NSFont(name: terminalFontConfig.name, size: pt)
+            ?? NSFont(name: "Menlo-Regular", size: pt)
+            ?? NSFont.monospacedSystemFont(ofSize: pt, weight: .regular)
         fontCache[key] = f
         return f
     }

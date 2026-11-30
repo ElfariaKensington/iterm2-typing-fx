@@ -20,6 +20,7 @@ struct ParticleEngineTestRunner {
         engine.emit(character: "k", at: NSPoint(x: 200, y: 300), lineHeight: 19, windowBounds: winBounds)
         assertTrue(engine.letters.count == 1 && engine.letters[0].glyph == "k", "Expected falling letter 'k'")
         assertTrue(engine.letters[0].color == .white, "Expected white letter color")
+        assertTrue(abs(engine.letters[0].fontSize - 12.0) <= 0.5, "Expected font size matching 12pt terminal font")
 
         // 2. Toggle off suppresses emission
         engine.clear()

@@ -14,24 +14,19 @@ struct ParticleEngineTestRunner {
         let engine = ParticleEngine()
         assertTrue(engine.isEmpty, "Engine starts empty")
 
-        // 1. Default mode emits white exploding letter only (confetti off by default)
+        // 1. Default mode emits white exploding letter
         let winBounds = CGRect(x: 100, y: 100, width: 800, height: 500)
         engine.intensity = .normal
         engine.emit(character: "k", at: NSPoint(x: 200, y: 300), lineHeight: 19, windowBounds: winBounds)
-        assertTrue(engine.confetti.isEmpty, "Confetti is disabled by default")
         assertTrue(engine.letters.count == 1 && engine.letters[0].glyph == "k", "Expected falling letter 'k'")
         assertTrue(engine.letters[0].color == .white, "Expected white letter color")
 
-        // 2. Enabling confetti emits above-line confetti independently
+        // 2. Toggle off suppresses emission
         engine.clear()
-        engine.confettiEnabled = true
+        engine.lettersEnabled = false
         engine.emit(character: "z", at: NSPoint(x: 200, y: 300), lineHeight: 19, windowBounds: winBounds)
-        assertTrue(engine.confetti.count == FXIntensity.normal.confettiCount,
-                   "Expected confetti count when enabled")
-        assertTrue(engine.confetti.allSatisfy { $0.y < 300 }, "Confetti spawns above the active line")
-        assertTrue(engine.letters.count == 1, "Letter effect remains active")
-        engine.clear()
-        engine.confettiEnabled = false
+        assertTrue(engine.isEmpty, "No letters emit when disabled")
+        engine.lettersEnabled = true
 
         // 3. Letter launches, lands on window floor, rests, then sinks and disappears
         engine.emit(character: "k", at: NSPoint(x: 200, y: 500), lineHeight: 19, windowBounds: winBounds)
@@ -74,12 +69,9 @@ struct ParticleEngineTestRunner {
         assertTrue(sqrt(dx * dx + dy * dy) >= minSep * 0.8, "Collisions separate overlapping letters")
         engine.clear()
 
-        // 5. Space emits no letter glyph (and emits confetti only when enabled)
-        engine.confettiEnabled = true
+        // 5. Space does not emit any letter
         engine.emit(character: " ", at: NSPoint(x: 200, y: 300), lineHeight: 19)
-        assertTrue(engine.confetti.count == FXIntensity.normal.confettiCount, "Space spawns confetti only when enabled")
         assertTrue(engine.letters.isEmpty, "Space does not spawn a falling letter")
-        engine.confettiEnabled = false
 
         // 5. Render into an offscreen bitmap CGContext without crashing
         let rep = NSBitmapImageRep(

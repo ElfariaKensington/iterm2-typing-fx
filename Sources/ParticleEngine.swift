@@ -5,11 +5,11 @@ enum FXIntensity: String, CaseIterable {
     case normal
     case party
 
-    var confettiCount: Int {
+    var boostScale: CGFloat {
         switch self {
-        case .subtle: return 8
-        case .normal: return 15
-        case .party: return 26
+        case .subtle: return 0.85
+        case .normal: return 1.0
+        case .party: return 1.25
         }
     }
 
@@ -20,23 +20,6 @@ enum FXIntensity: String, CaseIterable {
         case .party: return "Party"
         }
     }
-}
-
-struct ConfettiParticle {
-    var x: CGFloat
-    var y: CGFloat
-    var vx: CGFloat
-    var vy: CGFloat
-    var size: CGFloat
-    var aspect: CGFloat
-    var angle: CGFloat
-    var spin: CGFloat
-    var flipPhase: CGFloat
-    var flipSpeed: CGFloat
-    var age: CGFloat
-    var lifetime: CGFloat
-    var isRibbon: Bool
-    var color: NSColor
 }
 
 enum LetterPhase {
@@ -66,32 +49,19 @@ struct FallingLetter {
     var color: NSColor
 }
 
-/// Simulates and renders Hyperpower-style confetti and Hyper-Letters-style exploding falling letters.
+/// Simulates and renders exploding, colliding, floor-resting white falling letters for typed characters.
 final class ParticleEngine {
-    private static let palette: [NSColor] = [
-        NSColor(srgbRed: 0.16, green: 0.90, blue: 1.00, alpha: 1.0), // electric cyan
-        NSColor(srgbRed: 1.00, green: 0.28, blue: 0.68, alpha: 1.0), // hot magenta
-        NSColor(srgbRed: 1.00, green: 0.86, blue: 0.22, alpha: 1.0), // bright gold
-        NSColor(srgbRed: 0.44, green: 1.00, blue: 0.48, alpha: 1.0), // neon lime
-        NSColor(srgbRed: 1.00, green: 0.45, blue: 0.28, alpha: 1.0), // coral orange
-        NSColor(srgbRed: 0.66, green: 0.48, blue: 1.00, alpha: 1.0), // violet
-        NSColor(srgbRed: 1.00, green: 1.00, blue: 1.00, alpha: 1.0)  // crisp sparkle
-    ]
-
-    private(set) var confetti: [ConfettiParticle] = []
     private(set) var letters: [FallingLetter] = []
 
-    var confettiEnabled = false
     var lettersEnabled = true
     var intensity: FXIntensity = .normal
 
-    private let maxConfetti = 480
     private let maxLetters = 140
     private var fontCache: [Int: NSFont] = [:]
     private var recentKeyTimes: [CFTimeInterval] = []
 
     var isEmpty: Bool {
-        confetti.isEmpty && letters.isEmpty
+        letters.isEmpty
     }
 
     func emit(
@@ -101,24 +71,20 @@ final class ParticleEngine {
         windowBounds: CGRect = CGRect(x: 0, y: 0, width: 1440, height: 900),
         now: CFTimeInterval = CACurrentMediaTime()
     ) {
-        let speedBoost = recordKeystrokeSpeed(at: now)
-
-        if confettiEnabled {
-            // Spawn slightly above the active text line so particles stay clear of typed characters.
-            let confettiOrigin = NSPoint(x: point.x + 3, y: point.y - lineHeight * 0.35)
-            spawnConfetti(count: intensity.confettiCount, at: confettiOrigin)
+        guard lettersEnabled,
+              let ch = character,
+              !ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
         }
-
-        if lettersEnabled, let ch = character, !ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            spawnExplodingLetter(
-                ch,
-                at: NSPoint(x: point.x, y: point.y + lineHeight * 0.5),
-                lineHeight: lineHeight,
-                windowBounds: windowBounds,
-                speedBoost: speedBoost,
-                color: .white
-            )
-        }
+        let speedBoost = recordKeystrokeSpeed(at: now) * intensity.boostScale
+        spawnExplodingLetter(
+            ch,
+            at: NSPoint(x: point.x, y: point.y + lineHeight * 0.5),
+            lineHeight: lineHeight,
+            windowBounds: windowBounds,
+            speedBoost: speedBoost,
+            color: .white
+        )
     }
 
     private func recordKeystrokeSpeed(at now: CFTimeInterval) -> CGFloat {
@@ -132,23 +98,7 @@ final class ParticleEngine {
     }
 
     func step(dt: CGFloat) {
-        let confettiGravity: CGFloat = 580
         let letterGravity: CGFloat = 760
-        let drag = pow(0.09, dt)
-
-        for i in stride(from: confetti.count - 1, through: 0, by: -1) {
-            confetti[i].age += dt
-            if confetti[i].age >= confetti[i].lifetime {
-                confetti.remove(at: i)
-                continue
-            }
-            confetti[i].vx *= drag
-            confetti[i].vy = confetti[i].vy * drag + confettiGravity * dt
-            confetti[i].x += confetti[i].vx * dt
-            confetti[i].y += confetti[i].vy * dt
-            confetti[i].angle += confetti[i].spin * dt
-            confetti[i].flipPhase += confetti[i].flipSpeed * dt
-        }
 
         for i in stride(from: letters.count - 1, through: 0, by: -1) {
             letters[i].age += dt
@@ -287,24 +237,6 @@ final class ParticleEngine {
     }
 
     func draw(in bounds: CGRect, context: CGContext) {
-        for p in confetti {
-            let t = p.age / p.lifetime
-            let alpha = max(0, 1 - t * t)
-            context.saveGState()
-            context.translateBy(x: p.x, y: p.y)
-            context.rotate(by: p.angle)
-            let flipScale = p.isRibbon ? max(0.18, abs(cos(p.flipPhase))) : 1.0
-            let w = p.size * p.aspect
-            let h = p.size * flipScale
-            context.setFillColor(p.color.withAlphaComponent(alpha).cgColor)
-            if p.isRibbon {
-                context.fill(CGRect(x: -w * 0.5, y: -h * 0.5, width: w, height: h))
-            } else {
-                context.fillEllipse(in: CGRect(x: -w * 0.5, y: -w * 0.5, width: w, height: w))
-            }
-            context.restoreGState()
-        }
-
         for l in letters {
             let alpha: CGFloat
             switch l.phase {
@@ -346,37 +278,7 @@ final class ParticleEngine {
     }
 
     func clear() {
-        confetti.removeAll()
         letters.removeAll()
-    }
-
-    private func spawnConfetti(count: Int, at origin: NSPoint) {
-        for _ in 0..<count {
-            if confetti.count >= maxConfetti {
-                confetti.removeFirst()
-            }
-            let isRibbon = Bool.random()
-            let angleDeg = CGFloat.random(in: -135...(-45))
-            let rad = angleDeg * .pi / 180
-            let speed = CGFloat.random(in: 65...155)
-            let color = Self.palette.randomElement() ?? .white
-            confetti.append(ConfettiParticle(
-                x: origin.x + CGFloat.random(in: -2...2),
-                y: origin.y - CGFloat.random(in: 0...4),
-                vx: cos(rad) * speed + CGFloat.random(in: -16...16),
-                vy: sin(rad) * speed - CGFloat.random(in: 45...95),
-                size: isRibbon ? CGFloat.random(in: 2.2...3.6) : CGFloat.random(in: 1.8...2.8),
-                aspect: isRibbon ? CGFloat.random(in: 1.4...2.0) : 1.0,
-                angle: CGFloat.random(in: 0...(2 * .pi)),
-                spin: CGFloat.random(in: -10...10),
-                flipPhase: CGFloat.random(in: 0...(2 * .pi)),
-                flipSpeed: CGFloat.random(in: 10...20),
-                age: 0,
-                lifetime: CGFloat.random(in: 0.38...0.60),
-                isRibbon: isRibbon,
-                color: color
-            ))
-        }
     }
 
     private func spawnExplodingLetter(_ glyph: String, at origin: NSPoint, lineHeight: CGFloat, windowBounds: CGRect, speedBoost: CGFloat, color: NSColor) {

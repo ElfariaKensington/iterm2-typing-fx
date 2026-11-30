@@ -3,7 +3,6 @@ import ApplicationServices
 
 final class MenuBarController: NSObject {
     private enum PrefKey {
-        static let confetti = "confettiEnabled"
         static let letters = "lettersEnabled"
         static let intensity = "intensity"
     }
@@ -12,7 +11,6 @@ final class MenuBarController: NSObject {
     private let tracker: ITermCursorTracker
     private let statusItem: NSStatusItem
 
-    private var confettiItem: NSMenuItem!
     private var lettersItem: NSMenuItem!
     private var permissionItem: NSMenuItem!
     private var inputMonitoringItem: NSMenuItem!
@@ -43,9 +41,6 @@ final class MenuBarController: NSObject {
 
     private func loadPreferences() {
         let defaults = UserDefaults.standard
-        if defaults.object(forKey: PrefKey.confetti) != nil {
-            overlay.engine.confettiEnabled = defaults.bool(forKey: PrefKey.confetti)
-        }
         if defaults.object(forKey: PrefKey.letters) != nil {
             overlay.engine.lettersEnabled = defaults.bool(forKey: PrefKey.letters)
         }
@@ -68,12 +63,7 @@ final class MenuBarController: NSObject {
 
         let menu = NSMenu()
 
-        confettiItem = NSMenuItem(title: "Confetti (Hyperpower)", action: #selector(toggleConfetti), keyEquivalent: "")
-        confettiItem.target = self
-        confettiItem.state = overlay.engine.confettiEnabled ? .on : .off
-        menu.addItem(confettiItem)
-
-        lettersItem = NSMenuItem(title: "Exploding Letters (Hyper-Letters)", action: #selector(toggleLetters), keyEquivalent: "")
+        lettersItem = NSMenuItem(title: "Animate Typed Letters", action: #selector(toggleLetters), keyEquivalent: "")
         lettersItem.target = self
         lettersItem.state = overlay.engine.lettersEnabled ? .on : .off
         menu.addItem(lettersItem)
@@ -115,12 +105,6 @@ final class MenuBarController: NSObject {
         menu.addItem(quitItem)
 
         statusItem.menu = menu
-    }
-
-    @objc private func toggleConfetti() {
-        overlay.engine.confettiEnabled.toggle()
-        confettiItem.state = overlay.engine.confettiEnabled ? .on : .off
-        UserDefaults.standard.set(overlay.engine.confettiEnabled, forKey: PrefKey.confetti)
     }
 
     @objc private func toggleLetters() {

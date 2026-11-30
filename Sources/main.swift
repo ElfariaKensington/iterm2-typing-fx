@@ -116,30 +116,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private static let nonTextKeyCodes: Set<UInt16> = [
+        36,  // Return
+        48,  // Tab
+        49,  // Space
+        51,  // Delete / Backspace
+        53,  // Escape
+        76,  // Numpad Enter
+        115, // Home
+        116, // Page Up
+        117, // Forward Delete
+        119, // End
+        121, // Page Down
+        123, // Left Arrow
+        124, // Right Arrow
+        125, // Down Arrow
+        126  // Up Arrow
+    ]
+
     private func handleKeyDown(_ event: NSEvent) {
         guard tracker.isITermFrontmost else { return }
-        let mods = event.modifierFlags.intersection([.command, .control, .option])
-        if mods.contains(.command) || mods.contains(.control) { return }
+        let mods = event.modifierFlags.intersection([.command, .control, .function])
+        if !mods.isEmpty { return }
+        if Self.nonTextKeyCodes.contains(event.keyCode) { return }
+
+        guard let chars = event.characters, !chars.isEmpty else { return }
+        let first = String(chars.prefix(1))
+        guard let scalar = first.unicodeScalars.first else { return }
+
+        // Only animate visible typed characters; ignore control, whitespace, and Apple PUA function-key codes.
+        let v = scalar.value
+        let isPrivateUse = (0xE000...0xF8FF).contains(v) || (0xF0000...0x10FFFF).contains(v)
+        if isPrivateUse
+            || CharacterSet.controlCharacters.contains(scalar)
+            || CharacterSet.whitespacesAndNewlines.contains(scalar) {
+            return
+        }
 
         guard let cursor = tracker.currentCursor() else {
             logLine("keyDown skipped: cursor nil (axTrusted=\(AXIsProcessTrusted()))")
             return
         }
 
-        let letter: String?
-        if event.keyCode == 51 {
-            // Backspace: explode the character about to be deleted.
-            letter = tracker.previousCharacter()
-        } else if let chars = event.characters, !chars.isEmpty {
-            let first = String(chars.prefix(1))
-            let scalar = first.unicodeScalars.first
-            let isPrintable = scalar.map { !CharacterSet.controlCharacters.contains($0) } ?? false
-            letter = isPrintable ? first : nil
-        } else {
-            letter = nil
-        }
-
-        overlay.emit(character: letter, at: cursor)
+        overlay.emit(character: first, at: cursor)
     }
 }
 
